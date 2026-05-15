@@ -3,7 +3,7 @@
 # random number, writes it to Memcached, and returns it to App 1. Both apps
 # expose Prometheus metrics at `/metrics`, write structured logs to stdout,
 # and publish OpenTelemetry traces via OTLP. Grafana Alloy scrapes the app
-# metrics, reads their Docker logs, and forwards
+# metrics plus cAdvisor container metrics, reads their Docker logs, and forwards
 # OTLP traces to Tempo.  Metrics are stored in Mimir, logs in Loki, and
 # traces in Tempo.  Grafana is provisioned with data sources for each backend.
 
@@ -78,6 +78,23 @@ services:
       - mimir
       - loki
       - tempo
+      - cadvisor
+    restart: unless-stopped
+
+  # cAdvisor exposes per-container CPU, memory, filesystem and network metrics
+  # in Prometheus format. Alloy scrapes this endpoint and writes to Mimir.
+  cadvisor:
+    image: ghcr.io/google/cadvisor:v0.57.0
+    mem_limit: 128m
+    cpus: "0.25"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+    ports:
+      - "8082:8080"
     restart: unless-stopped
 
   # Grafana for visualizing metrics, logs and traces.  It reads the

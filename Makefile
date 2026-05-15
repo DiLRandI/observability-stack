@@ -4,6 +4,7 @@ APP2_DIR := apps/app2
 APP_URL ?= http://localhost:8080
 GRAFANA_URL ?= http://localhost:3000
 ALLOY_URL ?= http://localhost:12345
+CADVISOR_URL ?= http://localhost:8082
 
 .PHONY: help build up down restart logs ps clean config test fmt tidy app-run smoke urls
 
@@ -72,6 +73,7 @@ urls:
 		'App:     $(APP_URL)' \
 		'Grafana: $(GRAFANA_URL)  (admin/admin)' \
 		'Alloy:   $(ALLOY_URL)' \
+		'cAdvisor: $(CADVISOR_URL)' \
 		'Mimir:   http://localhost:9009' \
 		'Loki:    http://localhost:3100' \
 		'Tempo:   http://localhost:3200'

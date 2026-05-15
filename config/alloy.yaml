@@ -28,6 +28,18 @@ prometheus.scrape "app" {
   forward_to = [prometheus.remote_write.mimir.receiver]
 }
 
+// Scrape cAdvisor container metrics and write them to Mimir.
+prometheus.scrape "cadvisor" {
+  targets = [
+    {
+      __address__ = "cadvisor:8080",
+      service = "cadvisor",
+    },
+  ]
+  scrape_interval = "10s"
+  forward_to = [prometheus.remote_write.mimir.receiver]
+}
+
 // Remote write exporter for metrics to Mimir
 prometheus.remote_write "mimir" {
   endpoint {

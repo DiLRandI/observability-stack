@@ -4,6 +4,7 @@ apiVersion: 1
 datasources:
   # Prometheus (Mimir) data source for metrics
   - name: Mimir
+    uid: Mimir
     type: prometheus
     access: proxy
     url: http://mimir:9009/prometheus
@@ -11,12 +12,14 @@ datasources:
 
   # Loki data source for logs
   - name: Loki
+    uid: Loki
     type: loki
     access: proxy
     url: http://loki:3100
 
   # Tempo data source for traces
   - name: Tempo
+    uid: Tempo
     type: tempo
     access: proxy
     url: http://tempo:3200

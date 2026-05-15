@@ -1,0 +1,114 @@
+# This compose file brings up a self-hosted LGTM stack (Loki, Grafana, Tempo, Mimir)
+# alongside a simple Go application.  The Go application exposes Prometheus
+# metrics at `/metrics`, emits random metrics on every HTTP request, writes
+# logs to a file and stdout, and publishes OpenTelemetry traces via OTLP.
+# Grafana Alloy scrapes the app’s metrics, tails its log file, and forwards
+# OTLP traces to Tempo.  Metrics are stored in Mimir, logs in Loki, and
+# traces in Tempo.  Grafana is provisioned with data sources for each backend.
+
+services:
+  # Grafana Mimir stores metrics written via Prometheus remote write.
+  mimir:
+    image: grafana/mimir:latest
+    command:
+      - "--config.file=/etc/mimir/mimir.yaml"
+    volumes:
+      - ./config/mimir.yaml:/etc/mimir/mimir.yaml:ro
+      - mimir-data:/data
+    ports:
+      - "9009:9009"   # HTTP and Prometheus remote write endpoint
+      - "9095:9095"   # gRPC
+    restart: unless-stopped
+
+  # Loki ingests and stores logs forwarded from Alloy.
+  loki:
+    image: grafana/loki:latest
+    user: root
+    command: "-config.file=/etc/loki/loki.yaml"
+    volumes:
+      - ./config/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki-data:/var/loki
+    ports:
+      - "3100:3100"
+      - "9096:9096"
+    restart: unless-stopped
+
+  # Tempo stores traces exported by Alloy.  The OTLP endpoints are exposed on
+  # ports 4317 (gRPC) and 4318 (HTTP).  The HTTP API for query is on 3200.
+  tempo:
+    image: grafana/tempo:latest
+    user: root
+    command:
+      - "-config.file=/etc/tempo/tempo.yaml"
+    volumes:
+      - ./config/tempo.yaml:/etc/tempo/tempo.yaml:ro
+      - tempo-data:/tmp/tempo
+    ports:
+      - "3200:3200"   # HTTP API used by Grafana
+    restart: unless-stopped
+
+  # Grafana Alloy acts as the collector/agent.  It scrapes Prometheus metrics
+  # from the app, tails its log file and forwards them to Loki, and accepts
+  # OTLP traces before forwarding them to Tempo.  It also forwards span
+  # metrics to Mimir via remote write.
+  alloy:
+    image: grafana/alloy:latest
+    user: root
+    command:
+      - "run"
+      - "--server.http.listen-addr=0.0.0.0:12345"
+      - "/etc/alloy/alloy.yaml"
+    volumes:
+      - ./config/alloy.yaml:/etc/alloy/alloy.yaml:ro
+      - ./app-logs:/var/log/app
+    ports:
+      - "4317:4317"   # OTLP gRPC receiver
+      - "4318:4318"   # OTLP HTTP receiver
+      - "12345:12345" # Alloy UI/metrics
+    depends_on:
+      - mimir
+      - loki
+      - tempo
+    restart: unless-stopped
+
+  # Grafana for visualizing metrics, logs and traces.  It reads the
+  # provisioning directory on start to configure data sources automatically.
+  grafana:
+    image: grafana/grafana:latest
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - mimir
+      - loki
+      - tempo
+    restart: unless-stopped
+
+  # The sample Go application emits metrics, logs and traces.  It writes
+  # logs to /var/log/app/app.log (mounted from the host) and exports
+  # traces via OTLP to Alloy.  Prometheus metrics are exposed on :8080/metrics.
+  app:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    environment:
+      - OTEL_EXPORTER_OTLP_ENDPOINT=alloy:4317
+      - APP_LOG_DIR=/var/log/app
+    volumes:
+      - ./app-logs:/var/log/app
+    ports:
+      - "8080:8080"
+    depends_on:
+      - alloy
+    restart: unless-stopped
+
+volumes:
+  mimir-data:
+  loki-data:
+  tempo-data:
+  grafana-data:

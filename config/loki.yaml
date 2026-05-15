@@ -1,0 +1,52 @@
+#########################################
+# Loki configuration
+#
+# This configuration runs Loki in single‑binary mode with filesystem
+# storage.  It disables authentication and stores all data under
+# /var/loki using Loki's TSDB index.  For
+# production deployments you should use object storage like S3 or
+# GCS and consider clustering.
+#########################################
+
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  grpc_listen_port: 9096
+
+common:
+  path_prefix: /var/loki
+  storage:
+    filesystem:
+      chunks_directory: /var/loki/chunks
+      rules_directory: /var/loki/rules
+  replication_factor: 1
+  ring:
+    instance_addr: 127.0.0.1
+    kvstore:
+      store: inmemory
+
+schema_config:
+  configs:
+    - from: 2024-01-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+storage_config:
+  filesystem:
+    directory: /var/loki/chunks
+
+ruler:
+  storage:
+    type: local
+    local:
+      directory: /var/loki/rules
+  rule_path: /var/loki/rules
+  alertmanager_url: ""
+  ring:
+    kvstore:
+      store: inmemory

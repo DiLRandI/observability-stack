@@ -1,0 +1,27 @@
+apiVersion: 1
+
+# Provision data sources so Grafana can immediately query metrics, logs and traces
+datasources:
+  # Prometheus (Mimir) data source for metrics
+  - name: Mimir
+    type: prometheus
+    access: proxy
+    url: http://mimir:9009/prometheus
+    isDefault: true
+
+  # Loki data source for logs
+  - name: Loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+
+  # Tempo data source for traces
+  - name: Tempo
+    type: tempo
+    access: proxy
+    url: http://tempo:3200
+    jsonData:
+      httpMethod: GET
+      # Enable exemplars for correlation between traces and metrics
+      serviceMap:
+        datasourceUid: "Tempo"

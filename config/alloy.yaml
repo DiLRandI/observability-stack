@@ -1,0 +1,103 @@
+// Grafana Alloy configuration
+//
+// This file defines a collection pipeline that ingests metrics, logs and
+// traces from the local sample application and forwards them to the
+// appropriate backends.  Metrics scraped from the app are written to
+// Mimir via Prometheus remote write; logs are tailed from the app’s log
+// file and forwarded to Loki; traces are received via OTLP and sent to
+// Tempo.  Span metrics are generated from traces and written to Mimir.
+
+logging {
+  level  = "info"
+  format = "logfmt"
+}
+
+// Scrape Prometheus metrics from the Go application
+prometheus.scrape "app" {
+  targets = [
+    {
+      __address__ = "app:8080",
+    },
+  ]
+  scrape_interval = "10s"
+  forward_to = [prometheus.remote_write.mimir.receiver]
+}
+
+// Remote write exporter for metrics to Mimir
+prometheus.remote_write "mimir" {
+  endpoint {
+    url = "http://mimir:9009/api/v1/push"
+  }
+}
+
+// Log collection: match all log files under /var/log/app
+local.file_match "app_logs" {
+  path_targets = [
+    {"__path__" = "/var/log/app/*.log"},
+  ]
+}
+
+// Tail the matched log files and forward entries directly to Loki
+loki.source.file "app" {
+  targets    = local.file_match.app_logs.targets
+  forward_to = [loki.write.loki.receiver]
+}
+
+// Loki exporter writes log entries to the local Loki instance
+loki.write "loki" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+
+// Receive OTLP telemetry (traces and metrics) from the application
+otelcol.receiver.otlp "default" {
+  grpc {
+    endpoint = "0.0.0.0:4317"
+  }
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+  output {
+    traces = [
+      otelcol.processor.batch.default.input,
+      otelcol.connector.spanmetrics.default.input,
+    ]
+  }
+}
+
+// Batch spans before export to improve throughput
+otelcol.processor.batch "default" {
+  timeout         = "5s"
+  send_batch_size = 512
+  output {
+    traces = [otelcol.exporter.otlp.tempo.input]
+  }
+}
+
+// OTLP exporter sends traces to Tempo
+otelcol.exporter.otlp "tempo" {
+  client {
+    endpoint = "tempo:4317"
+    tls {
+      insecure = true
+    }
+  }
+}
+
+// Generate span metrics from traces and expose them as Prometheus metrics
+otelcol.connector.spanmetrics "default" {
+  histogram {
+    explicit {
+      buckets = ["2ms", "4ms", "6ms", "8ms", "10ms", "50ms", "100ms", "200ms", "400ms", "800ms", "1s", "1400ms", "2s", "5s", "10s", "15s"]
+    }
+  }
+  output {
+    metrics = [otelcol.exporter.prometheus.spanmetrics.input]
+  }
+}
+
+// Export generated span metrics to Mimir via remote write
+otelcol.exporter.prometheus "spanmetrics" {
+  forward_to = [prometheus.remote_write.mimir.receiver]
+}

@@ -1,4 +1,4 @@
-module example.com/sample-go-app
+module example.com/app1
 
 go 1.25.0
 

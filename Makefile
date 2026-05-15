@@ -1,10 +1,11 @@
 COMPOSE ?= docker compose
-APP_DIR := app
+APP1_DIR := apps/app1
+APP2_DIR := apps/app2
 APP_URL ?= http://localhost:8080
 GRAFANA_URL ?= http://localhost:3000
 ALLOY_URL ?= http://localhost:12345
 
-.PHONY: help build up down restart logs ps app-logs clean config test fmt tidy app-run smoke urls
+.PHONY: help build up down restart logs ps clean config test fmt tidy app-run smoke urls
 
 help:
 	@printf '%s\n' \
@@ -41,9 +42,6 @@ logs:
 ps:
 	$(COMPOSE) ps
 
-app-logs:
-	$(COMPOSE) logs -f app
-
 clean:
 	$(COMPOSE) down -v --remove-orphans
 
@@ -51,16 +49,19 @@ config:
 	$(COMPOSE) config
 
 test:
-	cd $(APP_DIR) && go test ./...
+	cd $(APP1_DIR) && go test ./...
+	cd $(APP2_DIR) && go test ./...
 
 fmt:
-	cd $(APP_DIR) && gofmt -w .
+	cd $(APP1_DIR) && gofmt -w .
+	cd $(APP2_DIR) && gofmt -w .
 
 tidy:
-	cd $(APP_DIR) && go mod tidy
+	cd $(APP1_DIR) && go mod tidy
+	cd $(APP2_DIR) && go mod tidy
 
 app-run:
-	cd $(APP_DIR) && APP_LOG_DIR=../app-logs OTEL_EXPORTER_OTLP_ENDPOINT=$${OTEL_EXPORTER_OTLP_ENDPOINT:-localhost:4317} go run .
+	cd $(APP1_DIR) && OTEL_EXPORTER_OTLP_ENDPOINT=$${OTEL_EXPORTER_OTLP_ENDPOINT:-localhost:4317} APP2_URL=$${APP2_URL:-http://localhost:8081/generate} go run .
 
 smoke:
 	curl -fsS $(APP_URL) >/dev/null

@@ -12,11 +12,16 @@ logging {
   format = "logfmt"
 }
 
-// Scrape Prometheus metrics from the Go application
+// Scrape Prometheus metrics from both Go applications.
 prometheus.scrape "app" {
   targets = [
     {
       __address__ = "app:8080",
+      service = "app1",
+    },
+    {
+      __address__ = "app2:8080",
+      service = "app2",
     },
   ]
   scrape_interval = "10s"
@@ -30,16 +35,15 @@ prometheus.remote_write "mimir" {
   }
 }
 
-// Log collection: match all log files under /var/log/app
-local.file_match "app_logs" {
-  path_targets = [
-    {"__path__" = "/var/log/app/*.log"},
-  ]
+// Discover Docker containers so stdout/stderr logs can be sent to Loki.
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
 }
 
-// Tail the matched log files and forward entries directly to Loki
-loki.source.file "app" {
-  targets    = local.file_match.app_logs.targets
+// Read Docker container logs and forward entries directly to Loki.
+loki.source.docker "containers" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.docker.containers.targets
   forward_to = [loki.write.loki.receiver]
 }
 
